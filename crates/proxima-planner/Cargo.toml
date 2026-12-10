@@ -1,0 +1,6 @@
+[package]
+name = "proxima-planner"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

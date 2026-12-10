@@ -1,0 +1,10 @@
+# Local research, kept out of the repository
+research/
+__pycache__/
+.DS_Store
+
+# Rust build output
+/target/
+
+# Local design notes, kept out of the repository
+IDEAS.md

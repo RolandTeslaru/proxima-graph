@@ -1,0 +1,6 @@
+[package]
+name = "proxima-server"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

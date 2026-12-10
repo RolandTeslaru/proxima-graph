@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"                  # the dependency resolver for edition 2024
+members = ["crates/*"]          # every folder under crates/ is a crate
+
+[workspace.package]             # settings every crate can inherit
+version = "0.0.1"
+edition = "2024"
+
+[workspace.dependencies]        # each external version, written once
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "signal"] }
+proxima-core = { path = "crates/proxima-core" }
+proxima-gql = { path = "crates/proxima-gql" }
