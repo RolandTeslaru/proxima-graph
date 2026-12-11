@@ -44,10 +44,15 @@ pub struct LinkTable {
 }
 
 impl LinkTable {
-    pub fn build(rows: usize, triples: &[(NodeLocalId, NodeLocalId)]) -> Self {
+    /// Builds from (from, to) pairs, in two passes over them: count each node's links, then place them. Takes an
+    /// iterator so the backward table can be built from the same pairs flipped, without a reversed copy.
+    pub fn build(
+        rows: usize,
+        pairs: impl ExactSizeIterator<Item = (NodeLocalId, NodeLocalId)> + Clone,
+    ) -> Self {
         let mut offsets = vec![LinkOffset::new(0); rows + 1];
 
-        for &(from, _) in triples {
+        for (from, _) in pairs.clone() {
             offsets[from.index() + 1].0 += 1;
         }
 
@@ -56,18 +61,15 @@ impl LinkTable {
         }
 
         let mut next = offsets.clone();
-        let mut points_to = vec![NodeLocalId::new(0); triples.len()];
+        let mut points_to = vec![NodeLocalId::new(0); pairs.len()];
 
-        for &(from, to) in triples {
+        for (from, to) in pairs {
             let at = next[from.index()].index();
             points_to[at] = to;
             next[from.index()].0 += 1;
         }
 
-        Self {
-            offsets,
-            points_to,
-        }
+        Self { offsets, points_to }
     }
 
     /// The slots of `points_to` and `links` holding `node`'s links.
@@ -124,7 +126,7 @@ pub struct LinkType {
 
 
 impl LinkType {
-    /// Builds both tables from (from position, to position, link) triples. `from_count` and `to_count` are the two
+    /// Builds both tables from (from position, to position) pairs. `from_count` and `to_count` are the two
     /// node types' node counts.
     pub fn build(
         name: &str,
@@ -132,15 +134,10 @@ impl LinkType {
         to_type: NodeTypeId,
         from_count: usize,
         to_count: usize,
-        triples: &[(NodeLocalId, NodeLocalId)],
+        pairs: &[(NodeLocalId, NodeLocalId)],
     ) -> Self {
-        let forward = LinkTable::build(from_count, triples);
-
-        let reversed: Vec<_> = triples
-            .iter()
-            .map(|&(from, to)| (to, from))
-            .collect();
-        let backward = LinkTable::build(to_count, &reversed);
+        let forward = LinkTable::build(from_count, pairs.iter().copied());
+        let backward = LinkTable::build(to_count, pairs.iter().map(|&(from, to)| (to, from)));
 
         Self {
             name: name.to_string(),

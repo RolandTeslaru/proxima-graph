@@ -10,8 +10,6 @@
 //! A node without a value is null in its column (the array's null bitmap). A value that can't be read as the kind,
 //! such as `"soon"` in a date column, becomes null too.
 
-use std::sync::Arc;
-
 use arrow_array::cast::AsArray;
 use arrow_array::types::{UInt8Type, UInt16Type};
 use arrow_array::{Array, ArrayRef, StringArray};
@@ -136,7 +134,7 @@ fn code_strings(strings: ArrayRef) -> Result<ArrayRef, ArrowError> {
     };
     let coded = DataType::Dictionary(Box::new(key), Box::new(DataType::Utf8));
 
-    arrow_cast::cast(&strings, &coded).map(Arc::from)
+    arrow_cast::cast(&strings, &coded)
 }
 
 

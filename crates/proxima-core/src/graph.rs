@@ -1,17 +1,23 @@
 //! The graph: node types, link types and keys together. (In progress.)
-use proxima_collections::{IndexVec};
+use crate::keys::{Key, PrimaryKeyMap};
 use crate::link::*;
-use crate::keys::{PrimaryKeyMap};
 use crate::node::*;
 use crate::property::*;
+use proxima_collections::IndexVec;
 
 pub struct Graph {
     pub node_types: IndexVec<NodeTypeId, NodeType>,
     pub node_type_mappings: NodeTypeMap,
     pub link_types: IndexVec<LinkTypeId, LinkType>,
-    pub pk_map: PrimaryKeyMap
+    pub pk_map: PrimaryKeyMap,
 }
 impl Graph {
+    /// The node of type `t` whose primary key is `key`, if there is one.
+    pub fn find(&self, t: NodeTypeId, key: Key) -> Option<NodeGlobalId> {
+        self.pk_map
+            .get(&self.node_types, &self.node_type_mappings, t, key)
+    }
+
     pub fn node_count(&self) -> usize {
         self.node_type_mappings.len()
     }
@@ -38,9 +44,8 @@ impl Graph {
         link_types: &[LinkTypeId],
         direction: Direction,
     ) -> IndexVec<NodeTypeId, Vec<&LinkTable>> {
-
         let mut out = IndexVec::from_fn(self.node_types.len(), |_| Vec::new());
-        
+
         for &r in link_types {
             let rel = &self.link_types[r];
             if matches!(direction, Direction::Forward | Direction::Both) {

@@ -18,3 +18,7 @@ proxima-gql = { path = "crates/proxima-gql" }
 arrow-array = "60.2.0"
 arrow-cast = "60.2.0"
 arrow-schema = "60.2.0"
+parquet = { version = "60.2.0", default-features = false, features = ["arrow", "snap", "zstd", "lz4"] }
+arrow-select = "60.2.0"
+thiserror = "2"
+tempfile = "3"

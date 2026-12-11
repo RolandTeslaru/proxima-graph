@@ -8,6 +8,7 @@
 
 use proxima_collections::{Id, IndexVec, id};
 
+use crate::keys::Key;
 use crate::property::*;
 
 id!(
@@ -31,7 +32,16 @@ pub struct NodeType {
     pub name: String,
     pub primary_key_column: String,
     pub key: PropertyColumn,
-    pub properties: Vec<PropertyColumn>
+    pub properties: Vec<PropertyColumn>,
+}
+
+
+impl NodeType {
+    /// The primary key of the node at `local`.
+    #[inline]
+    pub fn key_at(&self, local: NodeLocalId) -> Key<'_> {
+        crate::keys::key_at(&self.key.values, local.index())
+    }
 }
 
 
