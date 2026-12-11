@@ -8,7 +8,11 @@
 //!    a `WHERE` can name a variable a later pattern declares.
 //! 2. **Narrowing** (`narrow`): node types and link types, until every hop agrees with its ends.
 //! 3. **Conditions**, typed against the finished variables: each must be a boolean.
-//! 4. **`RETURN` and `ORDER BY`**: each column typed and named, `count` allowed here only.
+//! 4. **`RETURN` and `ORDER BY`**: each column typed and named, `count` allowed here only. With `DISTINCT` or
+//!    `count`, each row stands for many matches, so a column can't mix `count` with one match's value, and `ORDER BY`
+//!    can only sort on columns.
+//!
+//! Along the way it writes down each `$parameter` with the type its value must have, and warnings (`lint`).
 
 use std::ops::Range;
 
@@ -17,10 +21,12 @@ use proxima_core::link::{Direction, LinkTypeId};
 use proxima_core::node::NodeTypeId;
 
 use super::checked::{
-    CheckedOrder, CheckedPath, CheckedQuery, CheckedReturn, Hop, OrderKey, TypedExpr, VariableId,
+    CheckedExpr, CheckedOrder, CheckedPath, CheckedQuery, CheckedReturn, Hop, OrderKey, TypedExpr,
+    VariableId,
 };
 use super::error::{Code, TypeError};
-use super::expr::{self, Cx, Place};
+use super::expr::{self, Cx, Notes, Place};
+use super::lint;
 use super::narrow::narrow;
 use super::scope::Scope;
 use crate::lexical_parser::ast::{
@@ -60,6 +66,7 @@ pub fn typecheck(graph: &Graph, query: &Query) -> Result<CheckedQuery, TypeError
     let cx = Cx {
         graph,
         scope: &scope,
+        notes: Default::default(),
     };
 
     // 3. Conditions.
@@ -72,6 +79,18 @@ pub fn typecheck(graph: &Graph, query: &Query) -> Result<CheckedQuery, TypeError
     let returns = returns(&cx, &query.returns)?;
     let order = order(&cx, &query.returns, &returns)?;
 
+    let Notes {
+        parameters,
+        mut warnings,
+    } = cx.notes.into_inner();
+
+    warnings.extend(lint::unlinked(&scope.variables, &paths, &filters));
+    warnings.extend(lint::limit_without_order(
+        query.returns.limit,
+        query.returns.offset,
+        &order,
+    ));
+
     Ok(CheckedQuery {
         variables: scope.variables,
         paths,
@@ -81,6 +100,8 @@ pub fn typecheck(graph: &Graph, query: &Query) -> Result<CheckedQuery, TypeError
         order,
         offset: query.returns.offset,
         limit: query.returns.limit,
+        parameters,
+        warnings,
     })
 }
 
@@ -102,6 +123,7 @@ enum Condition<'q> {
 fn condition(cx: &Cx, c: &Condition) -> Result<TypedExpr, TypeError> {
     match c {
         Condition::Where(e) => expr::boolean(
+            cx,
             expr::typed(cx, e, Place::Filter)?,
             "WHERE takes a boolean",
             expr::span(e),
@@ -117,6 +139,7 @@ fn condition(cx: &Cx, c: &Condition) -> Result<TypedExpr, TypeError> {
             let value = expr::typed(cx, value, Place::Filter)?;
 
             expr::compare(
+                cx,
                 property,
                 Comparison::Equal,
                 value,
@@ -442,6 +465,17 @@ fn returns(cx: &Cx, returns: &ast::Return) -> Result<Vec<CheckedReturn>, TypeErr
             ));
         }
 
+        if expr.has_aggregate() && reads_a_row_outside_count(&expr) {
+            return Err(TypeError::new(
+                Code::MixedAggregate,
+                format!(
+                    "`{column}` mixes count with one match's value; a count stands for many matches, so put the \
+                     value in a column of its own"
+                ),
+                expr::span(&item.expr),
+            ));
+        }
+
         checked.push(CheckedReturn { expr, column });
     }
 
@@ -449,16 +483,19 @@ fn returns(cx: &Cx, returns: &ast::Return) -> Result<Vec<CheckedReturn>, TypeErr
 }
 
 
+/// `ORDER BY`. A RETURN alias sorts on its column. With `DISTINCT` or `count`, each row stands for many matches, so
+/// only a column can be sorted on: either by its alias or written the same way.
 fn order(
     cx: &Cx,
     returns: &ast::Return,
     columns: &[CheckedReturn],
 ) -> Result<Vec<CheckedOrder>, TypeError> {
+    let grouped = returns.distinct || columns.iter().any(|c| c.expr.has_aggregate());
+
     returns
         .order
         .iter()
         .map(|item| {
-            // A name that's a RETURN alias sorts on that column.
             let alias = match &item.expr {
                 Expr::Variable(name) => returns
                     .items
@@ -469,10 +506,30 @@ fn order(
 
             let key = match alias {
                 Some(column) => OrderKey::Column(column),
-                None => OrderKey::Expr(expr::typed(cx, &item.expr, Place::Return)?),
-            };
+                None => {
+                    let typed = expr::typed(cx, &item.expr, Place::Return)?;
 
-            debug_assert!(alias.is_none_or(|c| c < columns.len()));
+                    match columns.iter().position(|c| c.expr == typed) {
+                        Some(column) if grouped => OrderKey::Column(column),
+                        None if grouped => {
+                            return Err(TypeError::new(
+                                Code::OrderNotReturned,
+                                "with DISTINCT or count, each row stands for many matches, so ORDER BY can only sort \
+                                 on a column: return it, or sort by a column's alias",
+                                expr::span(&item.expr),
+                            ));
+                        }
+                        _ if typed.has_aggregate() => {
+                            return Err(TypeError::new(
+                                Code::AggregateOutOfPlace,
+                                "ORDER BY count needs count in RETURN too",
+                                expr::span(&item.expr),
+                            ));
+                        }
+                        _ => OrderKey::Expr(typed),
+                    }
+                }
+            };
 
             Ok(CheckedOrder {
                 key,
@@ -480,6 +537,22 @@ fn order(
             })
         })
         .collect()
+}
+
+
+/// Whether `e` reads a variable or property outside every `count` in it: `count(*) > a.age` does, `count(*) > 3`
+/// doesn't.
+fn reads_a_row_outside_count(e: &TypedExpr) -> bool {
+    match &e.expr {
+        CheckedExpr::Count { .. } | CheckedExpr::Literal(_) | CheckedExpr::Parameter(_) => false,
+        CheckedExpr::Variable(_) | CheckedExpr::Property { .. } => true,
+        CheckedExpr::Compare(a, _, b) | CheckedExpr::And(a, b) | CheckedExpr::Or(a, b) => {
+            reads_a_row_outside_count(a) || reads_a_row_outside_count(b)
+        }
+        CheckedExpr::Not(a) | CheckedExpr::Negate(a) | CheckedExpr::IsNull { expr: a, .. } => {
+            reads_a_row_outside_count(a)
+        }
+    }
 }
 
 

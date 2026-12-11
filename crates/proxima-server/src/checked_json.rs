@@ -89,6 +89,11 @@ pub fn json(graph: &Graph, q: &CheckedQuery) -> Value {
         "order": order,
         "offset": q.offset,
         "limit": q.limit,
+        "parameters": q
+            .parameters
+            .iter()
+            .map(|(name, p)| (name.clone(), json!(p.expected.map_or("any", |k| k.name()))))
+            .collect::<serde_json::Map<_, _>>(),
     })
 }
 

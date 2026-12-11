@@ -80,12 +80,27 @@ function Status({ result, parsed, activity, error }: StatusProps) {
 
   if (parsed) {
     return (
-      <div className="status">
-        <Tag minimal intent={Intent.SUCCESS} icon="tick">
-          valid GQL, fits the graph
-        </Tag>
-        <Tag minimal>{parsed.tokens.length} tokens</Tag>
-        <span className="hint">Checked against the graph. Running queries isn't built yet, so this is what the parser and type checker made of it.</span>
+      <div className="status-lines">
+        <div className="status">
+          <Tag minimal intent={Intent.SUCCESS} icon="tick">
+            valid GQL, fits the graph
+          </Tag>
+          <Tag minimal>{parsed.tokens.length} tokens</Tag>
+          {parsed.warnings.length > 0 && (
+            <Tag minimal intent={Intent.WARNING} icon="warning-sign">
+              {parsed.warnings.length} {parsed.warnings.length === 1 ? "warning" : "warnings"}
+            </Tag>
+          )}
+          <span className="hint">
+            Running queries isn't built yet, so this is what the parser and type checker made of it.
+          </span>
+        </div>
+        {parsed.warnings.map((warning, i) => (
+          <Callout key={i} intent={Intent.WARNING} icon="warning-sign" compact>
+            <strong>{warning.code}</strong>: {warning.message}
+            {warning.at !== null && warning.end !== null && ` (bytes ${warning.at}..${warning.end})`}
+          </Callout>
+        ))}
       </div>
     );
   }

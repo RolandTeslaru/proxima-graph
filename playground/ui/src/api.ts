@@ -65,6 +65,16 @@ export interface ParsedQuery {
   tokens: ParsedToken[];
   tree: object;
   checked: object;
+  /** Valid, but probably not meant: patterns nothing links, comparisons with NULL, LIMIT without ORDER BY, … */
+  warnings: QueryWarning[];
+}
+
+export interface QueryWarning {
+  code: string;
+  message: string;
+  /** Where in the query, in bytes, when the warning is about one place. */
+  at: number | null;
+  end: number | null;
 }
 
 /**

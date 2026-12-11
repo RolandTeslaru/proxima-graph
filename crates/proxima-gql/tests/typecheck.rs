@@ -529,11 +529,11 @@ fn an_unknown_function_points_at_its_name() {
 
 #[test]
 fn order_by_an_alias_sorts_on_its_column() {
-    let q = check("MATCH (a:User) RETURN a.status AS s, count(*) AS n ORDER BY n DESC, a.age");
+    let q = check("MATCH (a:User) RETURN a.status AS s, count(*) AS n ORDER BY n DESC, s");
 
     assert!(matches!(q.order[0].key, OrderKey::Column(1)));
     assert!(q.order[0].descending);
-    assert!(matches!(q.order[1].key, OrderKey::Expr(_)));
+    assert!(matches!(q.order[1].key, OrderKey::Column(0)));
 }
 
 
@@ -545,5 +545,211 @@ fn repeated_groups_arent_supported_yet() {
     assert_eq!(
         mistake("MATCH ((a:User)-[:FOLLOWS]->(b)){2} RETURN a").0,
         Code::NotSupported
+    );
+}
+
+
+// ---------------------------------------------------------------- parameters
+
+
+fn values(pairs: &[(&str, ParamValue)]) -> std::collections::BTreeMap<String, ParamValue> {
+    pairs
+        .iter()
+        .map(|(name, value)| (name.to_string(), value.clone()))
+        .collect()
+}
+
+
+/// The rule broken by these values, and the text the error points at.
+fn bad_values(query: &str, given: &[(&str, ParamValue)]) -> (Code, String) {
+    let error = check_parameters(&check(query), &values(given)).expect_err(query);
+
+    (
+        error.code,
+        error.at.map_or(String::new(), |at| query[at].to_string()),
+    )
+}
+
+
+#[test]
+fn a_parameter_takes_the_kind_it_is_compared_with() {
+    let q = check("MATCH (a:User) WHERE a.age > $min AND a.status = $status RETURN a");
+
+    assert_eq!(q.parameters["min"].expected, Some(PropertyKind::Long));
+    assert_eq!(q.parameters["status"].expected, Some(PropertyKind::String));
+}
+
+
+#[test]
+fn a_parameter_used_as_two_kinds_is_a_mistake() {
+    assert_eq!(
+        mistake("MATCH (a:User) WHERE a.age > $x AND a.status = $x RETURN a"),
+        (Code::WrongType, "$x")
+    );
+}
+
+
+#[test]
+fn values_of_the_right_kind_pass() {
+    let q = check("MATCH (a:User) WHERE a.age > $min AND a.status = $status AND $flag RETURN a");
+    let given = values(&[
+        ("min", ParamValue::Float(30.5)),
+        ("status", ParamValue::Text("active".into())),
+        ("flag", ParamValue::Boolean(true)),
+    ]);
+
+    assert_eq!(check_parameters(&q, &given), Ok(vec![]));
+}
+
+
+#[test]
+fn a_missing_value_points_at_its_parameter() {
+    assert_eq!(
+        bad_values("MATCH (a:User) WHERE a.age > $min RETURN a", &[]),
+        (Code::MissingParameter, "$min".to_string())
+    );
+}
+
+
+#[test]
+fn a_value_of_the_wrong_kind_points_at_its_parameter() {
+    assert_eq!(
+        bad_values(
+            "MATCH (a:User) WHERE a.age > $min RETURN a",
+            &[("min", ParamValue::Text("abc".into()))]
+        ),
+        (Code::WrongType, "$min".to_string())
+    );
+}
+
+
+#[test]
+fn null_is_a_value_of_every_kind() {
+    let q = check("MATCH (a:User) WHERE a.age > $min RETURN a");
+
+    assert!(check_parameters(&q, &values(&[("min", ParamValue::Null)])).is_ok());
+}
+
+
+#[test]
+fn a_value_the_query_doesnt_use_is_a_warning() {
+    let q = check("MATCH (a:User) RETURN a");
+    let warnings = check_parameters(&q, &values(&[("extra", ParamValue::Integer(1))])).unwrap();
+
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0].code, WarningCode::UnusedParameter);
+}
+
+
+// ---------------------------------------------------------------- grouping and sorting
+
+
+#[test]
+fn with_distinct_order_by_needs_a_column() {
+    assert_eq!(
+        mistake("MATCH (a:User) RETURN DISTINCT a.status ORDER BY a.age"),
+        (Code::OrderNotReturned, "a.age")
+    );
+}
+
+
+#[test]
+fn with_count_order_by_needs_a_column() {
+    assert_eq!(
+        mistake("MATCH (a:User) RETURN a.status, count(*) ORDER BY a.age").0,
+        Code::OrderNotReturned
+    );
+}
+
+
+#[test]
+fn a_column_written_the_same_way_is_that_column() {
+    let q = check("MATCH (a:User) RETURN a.status, count(*) ORDER BY count(*) DESC, a.status");
+
+    assert!(matches!(q.order[0].key, OrderKey::Column(1)));
+    assert!(matches!(q.order[1].key, OrderKey::Column(0)));
+}
+
+
+#[test]
+fn without_grouping_order_by_can_sort_on_anything() {
+    let q = check("MATCH (a:User) RETURN a.status ORDER BY a.age");
+
+    assert!(matches!(q.order[0].key, OrderKey::Expr(_)));
+}
+
+
+#[test]
+fn order_by_count_needs_count_in_return() {
+    assert_eq!(
+        mistake("MATCH (a:User) RETURN a ORDER BY count(*)").0,
+        Code::AggregateOutOfPlace
+    );
+}
+
+
+#[test]
+fn a_column_cant_mix_count_with_one_matchs_value() {
+    assert_eq!(
+        mistake("MATCH (a:User) RETURN count(*) > a.age").0,
+        Code::MixedAggregate
+    );
+    check("MATCH (a:User) RETURN count(*) > 3");
+}
+
+
+// ---------------------------------------------------------------- warnings
+
+
+fn warnings(query: &str) -> Vec<WarningCode> {
+    check(query).warnings.iter().map(|w| w.code).collect()
+}
+
+
+#[test]
+fn patterns_nothing_links_warn() {
+    let q = check("MATCH (a:User), (d:Device) RETURN a, d");
+
+    assert_eq!(q.warnings.len(), 1);
+    assert_eq!(q.warnings[0].code, WarningCode::UnlinkedPatterns);
+    assert_eq!(
+        &"MATCH (a:User), (d:Device) RETURN a, d"[q.warnings[0].at.clone().unwrap()],
+        "(d:Device)"
+    );
+}
+
+
+#[test]
+fn patterns_linked_by_a_variable_or_a_condition_dont_warn() {
+    assert_eq!(warnings("MATCH (a:User), (a)-[:USES]->(d) RETURN d"), []);
+    assert_eq!(
+        warnings("MATCH (a:User), (b:User) WHERE a.age = b.age RETURN a, b"),
+        []
+    );
+}
+
+
+#[test]
+fn comparing_with_null_warns() {
+    assert_eq!(
+        warnings("MATCH (a:User) WHERE a.status = NULL RETURN a"),
+        [WarningCode::ComparedWithNull]
+    );
+    assert_eq!(
+        warnings("MATCH (a:User) WHERE a.status IS NULL RETURN a"),
+        []
+    );
+}
+
+
+#[test]
+fn limit_without_order_by_warns() {
+    assert_eq!(
+        warnings("MATCH (a:User) RETURN a LIMIT 5"),
+        [WarningCode::LimitWithoutOrder]
+    );
+    assert_eq!(
+        warnings("MATCH (a:User) RETURN a ORDER BY a.age LIMIT 5"),
+        []
     );
 }

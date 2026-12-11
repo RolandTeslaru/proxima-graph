@@ -251,3 +251,49 @@ async fn a_query_that_doesnt_fit_the_graph_says_which_rule_and_where() {
 
     assert_eq!(&query[at..end], "Usr");
 }
+
+
+async fn gql_with(query: &str, params: Value) -> (StatusCode, Value) {
+    let body = json!({"query": query, "params": params}).to_string();
+    let request = Request::post("/gql")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+
+    call(request).await
+}
+
+
+#[tokio::test]
+async fn parameters_are_checked_against_the_query() {
+    let query = "MATCH (a:User) WHERE a.spent > $min RETURN a";
+
+    let (status, body) = gql_with(query, json!({"min": 10})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["parsed"]["checked"]["parameters"]["min"], "double");
+
+    let (status, body) = gql_with(query, json!({"min": "lots"})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "WrongType");
+
+    let (status, body) = gql_with(query, json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "MissingParameter");
+}
+
+
+#[tokio::test]
+async fn warnings_come_back_with_the_answer() {
+    let (status, body) = gql("MATCH (a:User), (d:Device) RETURN a, d LIMIT 3").await;
+
+    assert_eq!(status, StatusCode::OK);
+
+    let codes: Vec<&str> = body["parsed"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["code"].as_str().unwrap())
+        .collect();
+
+    assert_eq!(codes, ["UnlinkedPatterns", "LimitWithoutOrder"]);
+}

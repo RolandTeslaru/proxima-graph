@@ -36,6 +36,13 @@ pub enum Code {
     LinkProperty,
     /// Valid GQL the engine doesn't answer yet: repeated groups, path variables.
     NotSupported,
+    /// A `$parameter` the query uses but the request gives no value for.
+    MissingParameter,
+    /// A `RETURN` column that mixes `count` with a value of one row: `count(*) > a.age`.
+    MixedAggregate,
+    /// With `DISTINCT` or `count`, `ORDER BY` on something that isn't a column: `RETURN DISTINCT a.status ORDER BY
+    /// a.age`, where each row stands for many ages.
+    OrderNotReturned,
 }
 
 

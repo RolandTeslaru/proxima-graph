@@ -3,12 +3,14 @@
 //! Only `typecheck` builds a `CheckedQuery`, so the planner can trust it: every type and link type exists, every
 //! variable is bound, every link fits its ends, every comparison compares comparable values.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use proxima_core::link::{Direction, LinkTypeId};
 use proxima_core::node::{IndexVec, NodeTypeId, id};
 use proxima_core::property::PropertyKind;
 
+use super::warning::Warning;
 use crate::lexical_parser::ast::{Comparison, Literal, Search};
 
 
@@ -34,6 +36,20 @@ pub struct CheckedQuery {
     pub order: Vec<CheckedOrder>,
     pub offset: Option<u64>,
     pub limit: Option<u64>,
+    /// Every `$parameter` the query uses, with the type its value must have. Values arrive with each request and are
+    /// checked by `check_parameters`.
+    pub parameters: BTreeMap<String, Parameter>,
+    /// What's valid but probably not meant.
+    pub warnings: Vec<Warning>,
+}
+
+
+/// A `$parameter`: where it's first written, and the type its value must have (`None` when anything goes, as in
+/// `$x IS NULL`). A number kind accepts any number, as comparisons between numbers do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Parameter {
+    pub at: Range<usize>,
+    pub expected: Option<PropertyKind>,
 }
 
 

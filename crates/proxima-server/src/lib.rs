@@ -5,7 +5,7 @@
 //! | `GET /health` | how big the loaded graph is |
 //! | `GET /schema` | node types with their properties and kinds, and link types with their ends |
 //! | `GET /node?type=User&key=101` | one node's loaded properties |
-//! | `POST /gql` `{"query": "…", "params": {…}}` | a GQL query. For now it's parsed only: a mistake comes back with its byte position, a correct query with its tokens, syntax tree and checked query (`{"parsed": {"tokens", "tree", "checked"}}`), and a query that doesn't fit the graph with the rule it breaks (`code`) and where (`at`..`end`), until the engine runs queries |
+//! | `POST /gql` `{"query": "…", "params": {…}}` | a GQL query. For now it's parsed only: a mistake comes back with its byte position, a correct query with its tokens, syntax tree, checked query and warnings (`{"parsed": {"tokens", "tree", "checked", "warnings"}}`), and a query that doesn't fit the graph, or parameters that don't fit the query, with the rule broken (`code`) and where (`at`..`end`), until the engine runs queries |
 //!
 //! The graph is read-only for now, shared by every request.
 
@@ -25,7 +25,7 @@ use proxima_collections::Id;
 use proxima_core::graph::Graph;
 use proxima_core::keys::Key;
 use proxima_core::link::LinkType;
-use proxima_gql::semantic_analyzer::typecheck;
+use proxima_gql::semantic_analyzer::{ParamValue, TypeError, Warning, check_parameters, typecheck};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -255,7 +255,6 @@ async fn node(
 struct GqlRequest {
     query: String,
     #[serde(default)]
-    #[allow(dead_code)]
     params: BTreeMap<String, Value>,
 }
 
@@ -276,13 +275,11 @@ async fn gql(
     let tokens = proxima_gql::lexical_parser::lexer::tokens(text).map_err(mistake)?;
     let query = proxima_gql::lexical_parser::parse(text).map_err(mistake)?;
 
-    let checked = typecheck(&graph, &query).map_err(|e| ApiError {
-        status: StatusCode::BAD_REQUEST,
-        message: e.message,
-        at: e.at.as_ref().map(|r| r.start),
-        end: e.at.as_ref().map(|r| r.end),
-        code: Some(format!("{:?}", e.code)),
-    })?;
+    let checked = typecheck(&graph, &query).map_err(type_error)?;
+    let values = param_values(&request.params)?;
+    let mut warnings = checked.warnings.clone();
+
+    warnings.extend(check_parameters(&checked, &values).map_err(type_error)?);
 
     // Until the engine runs queries, a valid query answers with what the front end made of it.
     let tokens: Vec<Value> = tokens
@@ -302,6 +299,57 @@ async fn gql(
             "tokens": tokens,
             "tree": query,
             "checked": checked_json::json(&graph, &checked),
+            "warnings": warnings.iter().map(warning_json).collect::<Vec<_>>(),
         }
     })))
+}
+
+
+fn type_error(e: TypeError) -> ApiError {
+    ApiError {
+        status: StatusCode::BAD_REQUEST,
+        message: e.message,
+        at: e.at.as_ref().map(|r| r.start),
+        end: e.at.as_ref().map(|r| r.end),
+        code: Some(format!("{:?}", e.code)),
+    }
+}
+
+
+fn warning_json(w: &Warning) -> Value {
+    json!({
+        "code": format!("{:?}", w.code),
+        "message": w.message,
+        "at": w.at.as_ref().map(|r| r.start),
+        "end": w.at.as_ref().map(|r| r.end),
+    })
+}
+
+
+/// The request's parameters as values the type checker knows: plain JSON values only, no lists or objects.
+fn param_values(
+    params: &BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, ParamValue>, ApiError> {
+    params
+        .iter()
+        .map(|(name, value)| {
+            let value = match value {
+                Value::Null => ParamValue::Null,
+                Value::Bool(b) => ParamValue::Boolean(*b),
+                Value::Number(n) => match n.as_i64() {
+                    Some(i) => ParamValue::Integer(i),
+                    None => ParamValue::Float(n.as_f64().unwrap_or(f64::NAN)),
+                },
+                Value::String(text) => ParamValue::Text(text.clone()),
+                Value::Array(_) | Value::Object(_) => {
+                    return Err(ApiError::new(
+                        StatusCode::BAD_REQUEST,
+                        format!("`${name}` is a list or an object; parameters are single values"),
+                    ));
+                }
+            };
+
+            Ok((name.clone(), value))
+        })
+        .collect()
 }
