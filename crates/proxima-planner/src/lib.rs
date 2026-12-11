@@ -1,14 +1,6 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! From a parsed GQL query to a plan over the graph.
+//!
+//! 1. `bind`: checks the query against the graph's schema and resolves its names to node and link types.
+//! 2. Planning (next): the bound query to the steps that answer it.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub mod bind;

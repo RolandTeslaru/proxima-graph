@@ -8,3 +8,9 @@ __pycache__/
 
 # Local design notes, kept out of the repository
 IDEAS.md
+
+# The playground: its packages and build, and the sample data generate.py writes
+playground/ui/node_modules/
+playground/ui/dist/
+playground/data/*.parquet
+playground/data/schema.json

@@ -1,0 +1,30 @@
+{
+  "name": "proximadb-playground",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "@blueprintjs/core": "^6.23.3",
+    "@blueprintjs/icons": "^6.17.0",
+    "@blueprintjs/select": "^6.4.5",
+    "@blueprintjs/table": "^6.3.5",
+    "@dagrejs/dagre": "^3.1.4",
+    "@xyflow/react": "^13.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-json-view-lite": "^2.5.0"
+  }
+}

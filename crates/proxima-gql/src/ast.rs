@@ -3,8 +3,10 @@
 //! Names stay text here, with the byte range they came from; the binder resolves them to node and link types and
 //! reports unknown ones at that range.
 
+use serde::Serialize;
+
 /// A name as written, and where.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Name {
     pub text: String,
     pub start: usize,
@@ -13,7 +15,7 @@ pub struct Name {
 
 
 /// `MATCH … [WHERE …] RETURN …`
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Query {
     pub matches: Vec<Match>,
     pub returns: Return,
@@ -21,7 +23,7 @@ pub struct Query {
 
 
 /// One `MATCH`: one or more comma-separated path patterns, and an optional `WHERE` over all of them.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Match {
     pub patterns: Vec<PathPattern>,
     pub filter: Option<Expr>,
@@ -29,7 +31,7 @@ pub struct Match {
 
 
 /// `[p =] [search] path`
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PathPattern {
     pub variable: Option<Name>,
     pub search: Option<Search>,
@@ -38,7 +40,7 @@ pub struct PathPattern {
 
 
 /// Which paths a pattern keeps, written before it: `ANY SHORTEST (a)-[]->{1,6}(b)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Search {
     /// `ANY`: one path per pair of ends.
     Any,
@@ -54,13 +56,13 @@ pub enum Search {
 
 
 /// A path: node and link patterns in a row, starting and ending with a node, with groups where a part repeats.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Path {
     pub elements: Vec<Element>,
 }
 
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Element {
     Node(NodePattern),
     Link(LinkPattern),
@@ -70,7 +72,7 @@ pub enum Element {
 
 
 /// `(n:User {status: 'active'} WHERE n.spent > 100)`
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct NodePattern {
     pub variable: Option<Name>,
     pub labels: Option<LabelExpr>,
@@ -82,7 +84,7 @@ pub struct NodePattern {
 
 
 /// `-[r:FOLLOWS {since: 2020} WHERE …]->{1,4}`, or an abbreviation: `->`, `<-`, `-`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LinkPattern {
     pub variable: Option<Name>,
     pub labels: Option<LabelExpr>,
@@ -96,7 +98,7 @@ pub struct LinkPattern {
 
 
 /// The way a link pattern points, read left to right.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Direction {
     /// `-[]->`
     Right,
@@ -107,7 +109,7 @@ pub enum Direction {
 }
 
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Group {
     pub path: Path,
     pub filter: Option<Expr>,
@@ -118,7 +120,7 @@ pub struct Group {
 
 
 /// Which labels match: `:User`, `:FOLLOWS|LIKES`, `:A&B`, `:!Banned`, `:%` (any).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum LabelExpr {
     Label(Name),
     /// `%`: any label.
@@ -131,14 +133,14 @@ pub enum LabelExpr {
 
 /// How many times a link or group repeats: `{m,n}`, `{n}`, `{m,}`, `*` (`{0,}`), `+` (`{1,}`). `max` is `None`
 /// when unbounded; the binder decides whether that's allowed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Quantifier {
     pub min: u64,
     pub max: Option<u64>,
 }
 
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Expr {
     Literal(Literal),
     /// `$name`
@@ -168,7 +170,7 @@ pub enum Expr {
 }
 
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Comparison {
     Equal,
     NotEqual,
@@ -179,7 +181,7 @@ pub enum Comparison {
 }
 
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Literal {
     Integer(i64),
     Float(f64),
@@ -194,7 +196,7 @@ pub enum Literal {
 
 
 /// `RETURN [DISTINCT] item [AS name], … [ORDER BY …] [OFFSET n] [LIMIT n]`
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Return {
     pub distinct: bool,
     pub items: Vec<ReturnItem>,
@@ -204,14 +206,14 @@ pub struct Return {
 }
 
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ReturnItem {
     pub expr: Expr,
     pub alias: Option<Name>,
 }
 
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OrderItem {
     pub expr: Expr,
     pub descending: bool,
