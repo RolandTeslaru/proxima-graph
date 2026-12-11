@@ -82,10 +82,10 @@ function Status({ result, parsed, activity, error }: StatusProps) {
     return (
       <div className="status">
         <Tag minimal intent={Intent.SUCCESS} icon="tick">
-          valid GQL
+          valid GQL, fits the graph
         </Tag>
         <Tag minimal>{parsed.tokens.length} tokens</Tag>
-        <span className="hint">Running queries isn't built yet, so this is what the parser made of it.</span>
+        <span className="hint">Checked against the graph. Running queries isn't built yet, so this is what the parser and type checker made of it.</span>
       </div>
     );
   }

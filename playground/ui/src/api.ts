@@ -35,8 +35,13 @@ async function errorMessage(response: Response): Promise<string> {
   const text = await response.text();
 
   try {
-    const body = JSON.parse(text) as { error?: string; at?: number };
-    if (body.error) return body.at === undefined ? body.error : `${body.error} (at byte ${body.at})`;
+    const body = JSON.parse(text) as { error?: string; at?: number; end?: number; code?: string };
+    if (body.error) {
+      const rule = body.code ? `${body.code}: ` : "";
+      const where =
+        body.at === undefined ? "" : body.end === undefined ? ` (at byte ${body.at})` : ` (bytes ${body.at}..${body.end})`;
+      return `${rule}${body.error}${where}`;
+    }
   } catch {
     // Not JSON, e.g. the proxy's own error when ProximaDB isn't running.
   }
@@ -52,10 +57,14 @@ export interface ParsedToken {
   end: number;
 }
 
-/** What proxima-gql made of a query: its tokens and its syntax tree, as JSON. */
+/**
+ * What proxima-gql made of a query: its tokens, its syntax tree, and the query checked against the graph (variables
+ * with their node types, hops with their link types, typed filters and columns), each as JSON.
+ */
 export interface ParsedQuery {
   tokens: ParsedToken[];
   tree: object;
+  checked: object;
 }
 
 /**

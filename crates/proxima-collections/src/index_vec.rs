@@ -4,6 +4,7 @@ use crate::id::Id;
 use std::marker::PhantomData;
 use std::ops::{Index, IndexMut};
 
+#[derive(Debug)]
 pub struct IndexVec<I: Id, T> {
     items: Vec<T>,
     _id: PhantomData<fn(I)>,

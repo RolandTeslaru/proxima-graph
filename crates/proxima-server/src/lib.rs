@@ -5,10 +5,11 @@
 //! | `GET /health` | how big the loaded graph is |
 //! | `GET /schema` | node types with their properties and kinds, and link types with their ends |
 //! | `GET /node?type=User&key=101` | one node's loaded properties |
-//! | `POST /gql` `{"query": "…", "params": {…}}` | a GQL query. For now it's parsed only: a mistake comes back with its byte position, a correct query with its tokens and syntax tree as JSON (`{"parsed": {"tokens", "tree"}}`) until the engine runs queries |
+//! | `POST /gql` `{"query": "…", "params": {…}}` | a GQL query. For now it's parsed only: a mistake comes back with its byte position, a correct query with its tokens, syntax tree and checked query (`{"parsed": {"tokens", "tree", "checked"}}`), and a query that doesn't fit the graph with the rule it breaks (`code`) and where (`at`..`end`), until the engine runs queries |
 //!
 //! The graph is read-only for now, shared by every request.
 
+mod checked_json;
 pub mod schema_file;
 mod values;
 
@@ -24,6 +25,7 @@ use proxima_collections::Id;
 use proxima_core::graph::Graph;
 use proxima_core::keys::Key;
 use proxima_core::link::LinkType;
+use proxima_gql::semantic_analyzer::typecheck;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -46,7 +48,11 @@ pub fn router(graph: Shared) -> Router {
 pub struct ApiError {
     status: StatusCode,
     message: String,
+    /// Where in the query the mistake is: from `at` to `end`, in bytes.
     at: Option<usize>,
+    end: Option<usize>,
+    /// The type checker's rule, e.g. `UnknownNodeType`.
+    code: Option<String>,
 }
 
 
@@ -56,6 +62,8 @@ impl ApiError {
             status,
             message: message.into(),
             at: None,
+            end: None,
+            code: None,
         }
     }
 }
@@ -63,10 +71,17 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let body = match self.at {
-            Some(at) => json!({"error": self.message, "at": at}),
-            None => json!({"error": self.message}),
-        };
+        let mut body = json!({"error": self.message});
+
+        for (key, value) in [
+            ("at", self.at.map(Value::from)),
+            ("end", self.end.map(Value::from)),
+            ("code", self.code.map(Value::from)),
+        ] {
+            if let Some(value) = value {
+                body[key] = value;
+            }
+        }
 
         (self.status, Json(body)).into_response()
     }
@@ -246,18 +261,28 @@ struct GqlRequest {
 
 
 async fn gql(
-    State(_graph): State<Shared>,
+    State(graph): State<Shared>,
     Json(request): Json<GqlRequest>,
 ) -> Result<Json<Value>, ApiError> {
     let text = &request.query;
-    let mistake = |e: proxima_gql::ParseError| ApiError {
+    let mistake = |e: proxima_gql::lexical_parser::ParseError| ApiError {
         status: StatusCode::BAD_REQUEST,
         message: e.message,
         at: Some(e.at),
+        end: None,
+        code: None,
     };
 
-    let tokens = proxima_gql::lexer::tokens(text).map_err(mistake)?;
-    let query = proxima_gql::parse(text).map_err(mistake)?;
+    let tokens = proxima_gql::lexical_parser::lexer::tokens(text).map_err(mistake)?;
+    let query = proxima_gql::lexical_parser::parse(text).map_err(mistake)?;
+
+    let checked = typecheck(&graph, &query).map_err(|e| ApiError {
+        status: StatusCode::BAD_REQUEST,
+        message: e.message,
+        at: e.at.as_ref().map(|r| r.start),
+        end: e.at.as_ref().map(|r| r.end),
+        code: Some(format!("{:?}", e.code)),
+    })?;
 
     // Until the engine runs queries, a valid query answers with what the front end made of it.
     let tokens: Vec<Value> = tokens
@@ -276,6 +301,7 @@ async fn gql(
         "parsed": {
             "tokens": tokens,
             "tree": query,
+            "checked": checked_json::json(&graph, &checked),
         }
     })))
 }

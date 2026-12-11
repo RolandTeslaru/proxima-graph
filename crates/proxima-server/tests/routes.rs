@@ -214,3 +214,40 @@ async fn valid_gql_answers_with_its_tokens_and_tree() {
     assert_eq!(path[1]["Link"]["labels"]["Label"]["text"], "FOLLOWS");
     assert_eq!(path[1]["Link"]["direction"], "Right");
 }
+
+
+#[tokio::test]
+async fn valid_gql_answers_with_its_checked_query() {
+    let (status, body) = gql("MATCH (a:User)-[:USES]->(d) WHERE a.spent > 10 RETURN d").await;
+
+    assert_eq!(status, StatusCode::OK);
+
+    let checked = &body["parsed"]["checked"];
+
+    assert_eq!(checked["variables"][1]["name"], "d");
+    assert_eq!(checked["variables"][1]["node_types"], json!(["Device"]));
+    assert_eq!(
+        checked["paths"][0]["hops"][0]["link_types"],
+        json!(["USES"])
+    );
+    assert_eq!(checked["filters"][0]["compare"], "Greater");
+    assert_eq!(checked["filters"][0]["left"]["type"], "double");
+    assert_eq!(checked["returns"][0]["column"], "d");
+}
+
+
+#[tokio::test]
+async fn a_query_that_doesnt_fit_the_graph_says_which_rule_and_where() {
+    let query = "MATCH (a:Usr) RETURN a";
+    let (status, body) = gql(query).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "UnknownNodeType");
+
+    let (at, end) = (
+        body["at"].as_u64().unwrap() as usize,
+        body["end"].as_u64().unwrap() as usize,
+    );
+
+    assert_eq!(&query[at..end], "Usr");
+}

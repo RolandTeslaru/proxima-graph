@@ -1,7 +1,7 @@
 //! Parsing GQL into the syntax tree: one test per part of the grammar, and where errors point.
 
-use proxima_gql::ast::*;
-use proxima_gql::parse;
+use proxima_gql::lexical_parser::ast::*;
+use proxima_gql::lexical_parser::parse;
 
 
 fn query(text: &str) -> Query {

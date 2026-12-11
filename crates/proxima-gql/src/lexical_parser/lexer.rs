@@ -3,8 +3,8 @@
 //! Words (`MATCH`, `User`, `ana`) are all `Word`; the parser decides which are keywords, case-insensitively, so a
 //! property may be called `limit`. A backquoted word (`` `two words` ``) is a word that is never a keyword.
 
-use crate::error::ParseError;
-use crate::token::{Spanned, Token};
+use super::error::ParseError;
+use super::token::{Spanned, Token};
 
 
 /// The query's tokens, in order.

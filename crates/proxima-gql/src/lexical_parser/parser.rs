@@ -19,10 +19,10 @@
 //!
 //! Keywords are case-insensitive. A word that is a keyword can't be a variable unless it's backquoted.
 
-use crate::ast::*;
-use crate::error::ParseError;
-use crate::lexer::tokens;
-use crate::token::{Spanned, Token};
+use super::ast::*;
+use super::error::ParseError;
+use super::lexer::tokens;
+use super::token::{Spanned, Token};
 
 /// Words that start or continue a clause, so they're never read as a variable.
 const KEYWORDS: &[&str] = &[

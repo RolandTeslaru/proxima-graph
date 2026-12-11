@@ -1,6 +1,9 @@
-//! From a parsed GQL query to a plan over the graph.
+//! From a checked GQL query (`proxima_gql::semantic_analyzer`) to its answer.
 //!
-//! 1. `bind`: checks the query against the graph's schema and resolves its names to node and link types.
-//! 2. Planning (next): the bound query to the steps that answer it.
+//! | Module | Takes | Gives |
+//! |---|---|---|
+//! | `logical` | the checked query | what has to be computed: scans, filters, walks over links, what `RETURN` asks for |
+//! | `physical` | the logical plan | how it runs: the order of the steps and the method for each, on DataFusion |
 
-pub mod bind;
+pub mod logical;
+pub mod physical;

@@ -1,16 +1,11 @@
-//! GQL (ISO/IEC 39075), the part ProximaDB answers: text to a syntax tree.
+//! GQL (ISO/IEC 39075), the part ProximaDB answers: from query text to a query checked against the graph.
 //!
-//! 1. `lexer`: text to tokens (`token`).
-//! 2. `parser`: tokens to a `Query` (`ast`), with every name and pattern keeping where it was written.
+//! | Module | Takes | Gives |
+//! |---|---|---|
+//! | `lexical_parser` | query text | a syntax tree (`lexical_parser::ast::Query`) |
+//! | `semantic_analyzer` | the syntax tree and the graph | the tree with its names resolved and checked |
 //!
-//! Nothing here knows the graph. Checking a query against a schema (unknown labels, a link type between the wrong
-//! node types, an unbounded repeat) and planning it come after.
+//! Planning and running the checked query is `proxima-planner`'s.
 
-pub mod ast;
-mod error;
-pub mod lexer;
-mod parser;
-pub mod token;
-
-pub use error::ParseError;
-pub use parser::parse;
+pub mod lexical_parser;
+pub mod semantic_analyzer;

@@ -1,4 +1,5 @@
-import { HTMLTable } from "@blueprintjs/core";
+import { HTMLTable, Tab, Tabs } from "@blueprintjs/core";
+import { useState } from "react";
 import { allExpanded, darkStyles, JsonView } from "react-json-view-lite";
 import type { ParsedQuery } from "./api";
 
@@ -22,9 +23,23 @@ const treeStyle: typeof darkStyles = {
   otherValue: "json-string",
 };
 
-/** What proxima-gql made of a query: the lexer's tokens on the left, the parser's syntax tree on the right, with
- * every level open and each one collapsible. */
+type View = "checked" | "tree";
+
+function Json({ data }: { data: object }) {
+  return (
+    <div className="mono">
+      <JsonView data={data} shouldExpandNode={allExpanded} style={treeStyle} clickToExpandNode />
+    </div>
+  );
+}
+
+/**
+ * What proxima-gql made of a query: the lexer's tokens on the left; on the right, the query checked against the graph
+ * or the parser's syntax tree, with every level open and each one collapsible.
+ */
 export function ParsedView({ parsed }: { parsed: ParsedQuery }) {
+  const [view, setView] = useState<View>("checked");
+
   return (
     <div className="parsed">
       <section className="parsed-tokens">
@@ -53,10 +68,10 @@ export function ParsedView({ parsed }: { parsed: ParsedQuery }) {
         </HTMLTable>
       </section>
       <section className="parsed-tree">
-        <h4 className="parsed-title">Syntax tree</h4>
-        <div className="mono">
-          <JsonView data={parsed.tree} shouldExpandNode={allExpanded} style={treeStyle} clickToExpandNode />
-        </div>
+        <Tabs id="parsed-view" selectedTabId={view} onChange={(id) => setView(id as View)}>
+          <Tab id="checked" title="Checked query" panel={<Json data={parsed.checked} />} />
+          <Tab id="tree" title="Syntax tree" panel={<Json data={parsed.tree} />} />
+        </Tabs>
       </section>
     </div>
   );
