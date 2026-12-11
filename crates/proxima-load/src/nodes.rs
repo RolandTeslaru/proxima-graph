@@ -21,7 +21,7 @@ use crate::{LoadError, NodeTypeReport, Report};
 
 
 /// The node types, the map from nodes to types, and the primary key map: everything links are resolved against.
-pub(crate) struct Nodes {
+pub(crate) struct LoadedNodes {
     pub(crate) node_types: IndexVec<NodeTypeId, NodeType>,
     pub(crate) map: NodeTypeMap,
     pub(crate) keys: PrimaryKeyMap,
@@ -31,7 +31,7 @@ pub(crate) struct Nodes {
 }
 
 
-impl Nodes {
+impl LoadedNodes {
     pub(crate) fn type_named(&self, name: &str) -> Result<NodeTypeId, LoadError> {
         self.node_types
             .position(|t| t.name == name)
@@ -44,8 +44,8 @@ pub(crate) fn load_nodes(
     dir: &Path,
     schema: &Schema,
     report: &mut Report,
-) -> Result<Nodes, LoadError> {
-    let mut nodes = Nodes {
+) -> Result<LoadedNodes, LoadError> {
+    let mut nodes = LoadedNodes {
         node_types: IndexVec::new(),
         map: NodeTypeMap::new(schema.node_types.len()),
         keys: PrimaryKeyMap::default(),

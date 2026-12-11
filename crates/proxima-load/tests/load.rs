@@ -181,6 +181,22 @@ fn local(graph: &Graph, t: NodeTypeId, key: Key) -> NodeLocalId {
 }
 
 
+/// The keys of the nodes at `locals` in type `t`, as text and sorted: what a test can compare, whatever positions the
+/// layout gave the nodes.
+fn keys(graph: &Graph, t: NodeTypeId, locals: &[NodeLocalId]) -> Vec<String> {
+    let mut out: Vec<String> = locals
+        .iter()
+        .map(|&local| match graph.node_types[t].key_at(local) {
+            Key::Int(n) => n.to_string(),
+            Key::Text(s) => s.to_string(),
+        })
+        .collect();
+
+    out.sort();
+    out
+}
+
+
 #[test]
 fn rows_without_a_key_and_repeated_keys_are_skipped() {
     let (graph, report) = loaded();
@@ -200,8 +216,13 @@ fn keys_find_their_nodes_as_integers_and_as_text() {
     let user = graph.node_type_id("User").unwrap();
     let device = graph.node_type_id("Device").unwrap();
 
-    assert_eq!(local(&graph, user, Key::Int(333)), NodeLocalId::new(2));
-    assert_eq!(local(&graph, device, Key::Text("d2")), NodeLocalId::new(1));
+    let found = local(&graph, user, Key::Int(333));
+
+    assert_eq!(graph.node_types[user].key_at(found), Key::Int(333));
+    assert_eq!(
+        keys(&graph, device, &[local(&graph, device, Key::Text("d2"))]),
+        vec!["d2"]
+    );
     assert_eq!(graph.find(user, Key::Text("333")), None);
     assert_eq!(
         graph
@@ -222,8 +243,8 @@ fn a_join_dataset_links_its_pairs_and_counts_the_rest() {
     let followed: Vec<_> = follows.forward.neighbors(ana).to_vec();
     let followers: Vec<_> = follows.backward.neighbors(ana).to_vec();
 
-    assert_eq!(followed, vec![NodeLocalId::new(1), NodeLocalId::new(2)]);
-    assert_eq!(followers, vec![NodeLocalId::new(2)]);
+    assert_eq!(keys(&graph, user, &followed), vec!["205", "333"]);
+    assert_eq!(keys(&graph, user, &followers), vec!["333"]);
     assert_eq!(
         (
             report.link_types[0].links,
@@ -239,13 +260,13 @@ fn a_join_dataset_links_its_pairs_and_counts_the_rest() {
 fn a_foreign_key_links_each_row_to_the_key_it_holds() {
     let (graph, report) = loaded();
     let user = graph.node_type_id("User").unwrap();
+    let device = graph.node_type_id("Device").unwrap();
     let uses = &graph.link_types[graph.link_type_id("USES").unwrap()];
 
     // 205's second row was a repeat and isn't loaded; 333 points at d9, which doesn't exist.
-    assert_eq!(
-        uses.forward.neighbors(local(&graph, user, Key::Int(205))),
-        &[NodeLocalId::new(0)]
-    );
+    let used = uses.forward.neighbors(local(&graph, user, Key::Int(205)));
+
+    assert_eq!(keys(&graph, device, used), vec!["d1"]);
     assert_eq!(
         (report.link_types[1].links, report.link_types[1].dangling),
         (2, 1)
@@ -257,6 +278,7 @@ fn a_foreign_key_links_each_row_to_the_key_it_holds() {
 fn an_intermediary_object_makes_two_link_types_and_text_keys_find_integer_ones() {
     let (graph, _) = loaded();
     let user = graph.node_type_id("User").unwrap();
+    let device = graph.node_type_id("Device").unwrap();
     let to_ownership = &graph.link_types[graph.link_type_id("OWNS.a").unwrap()];
     let to_device = &graph.link_types[graph.link_type_id("OWNS.b").unwrap()];
 
@@ -265,8 +287,8 @@ fn an_intermediary_object_makes_two_link_types_and_text_keys_find_integer_ones()
         .neighbors(local(&graph, user, Key::Int(101)))[0];
 
     assert_eq!(
-        to_device.forward.neighbors(ownership),
-        &[NodeLocalId::new(1)]
+        keys(&graph, device, to_device.forward.neighbors(ownership)),
+        vec!["d2"]
     );
 }
 
@@ -281,5 +303,75 @@ fn properties_keep_only_the_loaded_rows() {
     let values = status.values.as_string::<i32>();
 
     assert_eq!(values.len(), 3);
-    assert_eq!(values.value(1), "banned");
+    assert_eq!(
+        values.value(local(&graph, user, Key::Int(205)).index()),
+        "banned"
+    );
+}
+
+
+/// Users 1–5 in the file, where user 5 has the most links but comes last: the layout moves it to position 0, and
+/// every link and key still points at the same users.
+#[test]
+fn the_layout_moves_nodes_but_keeps_every_link_and_key() {
+    let dir = tempfile::tempdir().unwrap();
+
+    write(
+        dir.path(),
+        "users.parquet",
+        vec![(
+            "nodeId",
+            ints(vec![Some(1), Some(2), Some(3), Some(4), Some(5)]),
+        )],
+    );
+
+    let pairs = [(5, 1), (5, 2), (5, 3), (5, 4), (1, 2), (3, 4)];
+    let from: Vec<Option<i64>> = pairs.iter().map(|&(a, _)| Some(a)).collect();
+    let to: Vec<Option<i64>> = pairs.iter().map(|&(_, b)| Some(b)).collect();
+
+    write(
+        dir.path(),
+        "follows.parquet",
+        vec![("src", ints(from)), ("dst", ints(to))],
+    );
+
+    let schema = Schema {
+        node_types: vec![NodeTypeSpec {
+            name: "User".to_string(),
+            file: "users.parquet".to_string(),
+            primary_key: "nodeId".to_string(),
+            properties: vec![],
+        }],
+        link_types: vec![LinkTypeSpec {
+            name: "FOLLOWS".to_string(),
+            from_type: "User".to_string(),
+            to_type: "User".to_string(),
+            backing: Backing::Dataset {
+                file: "follows.parquet".to_string(),
+                from_column: "src".to_string(),
+                to_column: "dst".to_string(),
+            },
+        }],
+    };
+
+    let (graph, _) = load(dir.path(), &schema).unwrap();
+    let user = graph.node_type_id("User").unwrap();
+    let follows = &graph.link_types[graph.link_type_id("FOLLOWS").unwrap()];
+
+    assert_eq!(local(&graph, user, Key::Int(5)), NodeLocalId::new(0));
+
+    for &(a, b) in &pairs {
+        let followed = follows.forward.neighbors(local(&graph, user, Key::Int(a)));
+
+        assert!(
+            keys(&graph, user, followed).contains(&b.to_string()),
+            "{a} follows {b}"
+        );
+    }
+
+    for key in 1..=5 {
+        let found = local(&graph, user, Key::Int(key));
+
+        assert_eq!(graph.node_types[user].key_at(found), Key::Int(key));
+    }
 }

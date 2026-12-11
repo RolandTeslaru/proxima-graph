@@ -9,3 +9,4 @@ proxima-collections.workspace = true
 arrow-array.workspace = true
 arrow-cast.workspace = true
 arrow-schema.workspace = true
+arrow-select.workspace = true

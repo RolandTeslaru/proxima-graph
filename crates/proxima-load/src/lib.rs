@@ -2,6 +2,7 @@
 //!
 //! 1. Nodes (`nodes`), one node type after another: each dataset's primary key and the properties the schema lists.
 //! 2. Links (`links`), once every node exists: each link type's pairs from its backing, resolved through the keys.
+//! 3. Layout: nodes renumbered in breadth-first order (`order`, `renumber`), so linked nodes sit close together.
 //!
 //! What was skipped (rows without a key, repeated keys, empty and dangling link keys) is counted in the `Report`.
 
@@ -14,6 +15,8 @@ use std::path::{Path, PathBuf};
 
 use arrow_schema::ArrowError;
 use proxima_core::graph::Graph;
+use proxima_core::order::breadth_first_order;
+use proxima_core::renumber::renumber;
 
 pub use schema::{Backing, LinkTypeSpec, NodeTypeSpec, Schema, Side};
 
@@ -77,15 +80,18 @@ pub struct LinkTypeReport {
 pub fn load(dir: &Path, schema: &Schema) -> Result<(Graph, Report), LoadError> {
     let mut report = Report::default();
 
-    let nodes = nodes::load_nodes(dir, schema, &mut report)?;
+    let nodes: nodes::LoadedNodes = nodes::load_nodes(dir, schema, &mut report)?;
     let link_types = links::load_links(dir, schema, &nodes, &mut report)?;
 
-    let graph = Graph {
+    let in_file_order = Graph {
         node_types: nodes.node_types,
         node_type_mappings: nodes.map,
         link_types,
         pk_map: nodes.keys,
     };
+
+    let order = breadth_first_order(&in_file_order);
+    let graph = renumber(in_file_order, &order);
 
     Ok((graph, report))
 }

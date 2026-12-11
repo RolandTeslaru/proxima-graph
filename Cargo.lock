@@ -609,6 +609,7 @@ dependencies = [
  "arrow-array",
  "arrow-cast",
  "arrow-schema",
+ "arrow-select",
  "proxima-collections",
  "rustc-hash",
 ]
@@ -616,6 +617,9 @@ dependencies = [
 [[package]]
 name = "proxima-gql"
 version = "0.0.1"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "proxima-load"

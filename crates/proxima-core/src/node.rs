@@ -6,7 +6,7 @@
 //! 2. a `NodeGlobalId`: its number across all types, in the order nodes were added;
 //! 3. a `NodeLocalId`: its position within its own type, which link tables and property columns are indexed by.
 
-use proxima_collections::{Id, IndexVec, id};
+pub use proxima_collections::{Id, IndexVec, id};
 
 use crate::keys::Key;
 use crate::property::*;
@@ -21,11 +21,25 @@ id!(
     NodeGlobalId(u64)
 );
 
+impl NodeGlobalId {
+    #[inline]
+    pub fn to_local(self, first: NodeGlobalId) -> NodeLocalId {
+        NodeLocalId::new(self.index() - first.index())
+    }
+}
+
 id!(
     /// A node's position within its own node type. Link tables and property columns are indexed by it; it means
     /// nothing without its `NodeTypeId`.
     NodeLocalId(u32)
 );
+
+impl NodeLocalId {
+    #[inline]
+    pub fn to_global(self, first: NodeGlobalId) -> NodeGlobalId {
+        NodeGlobalId::new(first.index() + self.index())
+    }
+}
 
 
 pub struct NodeType {

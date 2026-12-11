@@ -15,7 +15,7 @@ use proxima_core::link::{LinkType, LinkTypeId};
 use proxima_core::node::{NodeLocalId, NodeTypeId};
 use rayon::prelude::*;
 
-use crate::nodes::Nodes;
+use crate::nodes::LoadedNodes;
 use crate::parquet::read_chunks;
 use crate::schema::{Backing, LinkTypeSpec, Schema, Side};
 use crate::{LinkTypeReport, LoadError, Report};
@@ -45,7 +45,7 @@ enum End {
 pub(crate) fn load_links(
     dir: &Path,
     schema: &Schema,
-    nodes: &Nodes,
+    nodes: &LoadedNodes,
     report: &mut Report,
 ) -> Result<IndexVec<LinkTypeId, LinkType>, LoadError> {
     let mut link_types = IndexVec::new();
@@ -66,7 +66,7 @@ pub(crate) fn load_links(
 /// Where a link type's pairs come from: one source, or two for an intermediary object type.
 fn pair_sources<'s>(
     schema: &'s Schema,
-    nodes: &Nodes,
+    nodes: &LoadedNodes,
     spec: &'s LinkTypeSpec,
 ) -> Result<Vec<PairSource<'s>>, LoadError> {
     let from_type = nodes.type_named(&spec.from_type)?;
@@ -154,7 +154,7 @@ fn pair_sources<'s>(
 
 fn load_link_type(
     dir: &Path,
-    nodes: &Nodes,
+    nodes: &LoadedNodes,
     source: &PairSource,
 ) -> Result<(LinkType, LinkTypeReport), LoadError> {
     let path = dir.join(source.file);
@@ -218,7 +218,7 @@ fn load_link_type(
 /// keys written as text find integer keys; a value that can't be cast matches no node.
 fn resolve(
     path: &Path,
-    nodes: &Nodes,
+    nodes: &LoadedNodes,
     t: NodeTypeId,
     column: &ArrayRef,
 ) -> Result<Vec<End>, LoadError> {
