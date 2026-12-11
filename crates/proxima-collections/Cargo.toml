@@ -1,0 +1,6 @@
+[package]
+name = "proxima-collections"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

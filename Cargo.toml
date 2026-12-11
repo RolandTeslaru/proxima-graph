@@ -10,5 +10,11 @@ edition = "2024"
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "signal"] }
+rustc-hash = "2"
+
 proxima-core = { path = "crates/proxima-core" }
+proxima-collections = { path = "crates/proxima-collections" }
 proxima-gql = { path = "crates/proxima-gql" }
+arrow-array = "60.2.0"
+arrow-cast = "60.2.0"
+arrow-schema = "60.2.0"
