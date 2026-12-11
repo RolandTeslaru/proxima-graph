@@ -55,6 +55,11 @@ macro_rules! id {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub struct $name($repr);
 
+        // Safety: a transparent wrapper of a plain integer has no padding, and every bit pattern is a valid value,
+        // so its bytes can be read and written directly (to disk, in bulk).
+        unsafe impl $crate::bytemuck::Zeroable for $name {}
+        unsafe impl $crate::bytemuck::Pod for $name {}
+
         // `$crate` so the trait resolves from any crate that uses the macro.
         impl $crate::id::Id for $name {
             const ZERO: Self = Self(0);

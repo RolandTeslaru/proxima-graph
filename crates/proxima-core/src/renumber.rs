@@ -77,18 +77,7 @@ pub fn renumber(graph: Graph, order: &[NodeGlobalId]) -> Graph {
         .map(|link_type| renumbered_links(link_type, &new_position, &node_type_mappings))
         .collect();
 
-    let mut pk_map = PrimaryKeyMap::with_capacity(node_type_mappings.len());
-
-    for (t, node_type) in node_types.iter().enumerate() {
-        let t = NodeTypeId::new(t);
-        let first = node_type_mappings.first(t);
-
-        for position in 0..node_type_mappings.count(t) {
-            let local = NodeLocalId::new(position);
-
-            pk_map.insert(t, node_type.key_at(local), local.to_global(first));
-        }
-    }
+    let pk_map = PrimaryKeyMap::build(&node_types, &node_type_mappings);
 
     Graph {
         node_types,

@@ -82,6 +82,22 @@ impl NodeTypeMap {
     }
 
 
+    /// The map of a graph whose types have `counts` nodes each, every type's nodes together, in type order.
+    pub fn from_counts(counts: &[usize]) -> Self {
+        let mut map = Self::new(counts.len());
+
+        map.reserve(counts.iter().sum());
+
+        for (t, &count) in counts.iter().enumerate() {
+            for _ in 0..count {
+                map.push(NodeTypeId::new(t));
+            }
+        }
+
+        map
+    }
+
+
     pub fn reserve(&mut self, additional: usize) {
         self.types.reserve(additional);
     }

@@ -40,6 +40,38 @@ pub enum PropertyKind {
 
 
 impl PropertyKind {
+    /// Every kind, so a kind's name can be looked up.
+    pub const ALL: [PropertyKind; 7] = [
+        PropertyKind::String,
+        PropertyKind::Integer,
+        PropertyKind::Long,
+        PropertyKind::Double,
+        PropertyKind::Boolean,
+        PropertyKind::Date,
+        PropertyKind::Timestamp,
+    ];
+
+
+    /// The kind's name, as Quarry's schema writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            PropertyKind::String => "string",
+            PropertyKind::Integer => "integer",
+            PropertyKind::Long => "long",
+            PropertyKind::Double => "double",
+            PropertyKind::Boolean => "boolean",
+            PropertyKind::Date => "date",
+            PropertyKind::Timestamp => "timestamp",
+        }
+    }
+
+
+    /// The kind called `name`.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
+
     /// The Arrow type a column of this kind is stored as, before strings are coded.
     fn data_type(self) -> DataType {
         match self {

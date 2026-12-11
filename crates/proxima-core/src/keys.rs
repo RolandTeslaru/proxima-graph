@@ -11,10 +11,10 @@ use arrow_array::Array;
 use arrow_array::cast::AsArray;
 use arrow_array::types::Int64Type;
 use arrow_schema::DataType;
-use proxima_collections::IndexVec;
+use proxima_collections::{Id, IndexVec};
 use rustc_hash::{FxHashMap, FxHasher};
 
-use crate::node::{NodeGlobalId, NodeType, NodeTypeId, NodeTypeMap};
+use crate::node::{NodeGlobalId, NodeLocalId, NodeType, NodeTypeId, NodeTypeMap};
 
 
 /// A primary key value. Integer keys stay integers and text keys stay text, so `205` and `"205"` are different keys.
@@ -80,6 +80,24 @@ impl PrimaryKeyMap {
             by_hash: FxHashMap::with_capacity_and_hasher(n, Default::default()),
             collisions: Vec::new(),
         }
+    }
+
+
+    /// The map of every node's key, from each node type's key column.
+    pub fn build(node_types: &IndexVec<NodeTypeId, NodeType>, nodes: &NodeTypeMap) -> Self {
+        let mut map = Self::with_capacity(nodes.len());
+
+        for (t, node_type) in node_types.iter_ids() {
+            let first = nodes.first(t);
+
+            for position in 0..nodes.count(t) {
+                let local = NodeLocalId::new(position);
+
+                map.insert(t, node_type.key_at(local), local.to_global(first));
+            }
+        }
+
+        map
     }
 
 

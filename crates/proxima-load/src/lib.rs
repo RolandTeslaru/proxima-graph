@@ -10,6 +10,7 @@ mod links;
 mod nodes;
 mod parquet;
 pub mod schema;
+pub mod snapshot;
 
 use std::path::{Path, PathBuf};
 
